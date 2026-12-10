@@ -126,7 +126,7 @@ export async function startViewer() {
   vp.renderer.domElement.addEventListener('pointerdown', () => hint.classList.add('gone'), { once: true });
   window.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); } }, true);   // Escape would leave the walk view; this page has no other view
 
-  go(0);
+  go(0); modeBtn.click();   // open in the dollhouse view (Andry, 2026-12-09)
   // Tap the room name three times: a line of numbers about this device's picture settings, for fault-finding from a screenshot.
   { const diag = el('div', 'v-diag'); diag.hidden = true; ui.append(diag); let taps = 0, tapT = 0;
     const fill = () => { const r = vp.renderer, c = r.domElement, gl = r.getContext(), g = vp.gov; diag.textContent = `step ${phone ? step : '-'} · ${tier} · bad ${bad} · screen ${window.devicePixelRatio}x · drawn ${r.getPixelRatio().toFixed(2)}x · ${c.width}×${c.height} px for ${c.clientWidth}×${c.clientHeight} · moving ${g ? g.scale.toFixed(2) + (g.steady ? '+fx' : '') + ' @ ' + g.p75.toFixed(0) + ' ms' : '-'} · AO ${vp.gtao ? 'on' : 'off'} · tex ${r.capabilities.maxTextureSize} · ${gl.getParameter(gl.VERSION)}`; };
