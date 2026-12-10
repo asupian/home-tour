@@ -17,7 +17,7 @@ export function createGovernor({ start = 0.8, onScale = () => {}, onSteady = () 
     k = Math.min(1, Math.max(MIN_SCALE, k));
     if (g > 30 && gov.scale <= MIN_SCALE + 0.001) { if (++hopeless > 4) { hopeless = 0; onHopeless(); return; } } else hopeless = 0;   // under ~33 a second at the lowest sharpness
     if (k !== gov.scale) { gov.scale = k; onScale(k); }
-    if (k >= 1 && fast > 6) { fast = 0; if (!gov.steady && steadyFails < 2) { gov.steady = true; onSteady(true); } else onRoom(); }
+    if (k >= 1 && fast > 3) { fast = 0; if (!gov.steady && steadyFails < 2) { gov.steady = true; onSteady(true); } else onRoom(); }
   } };
   return gov;
 }
