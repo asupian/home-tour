@@ -35,24 +35,27 @@ export async function startViewer() {
   const [house, levels, site, builtins, layout] = await Promise.all(['house', 'levels', 'site', 'builtins', 'shared-layout'].map(n => J(`data/${n}.json`)));
   // Phones get the middle setting 'mid' (quality.js): sharp picture, full-size textures, soft shadows, corner shading at rest; light plant and lamp counts.
   // (Full desktop quality on phones was tried first, 2026-12-09: Andry found it "quite laggy".) Computers get 'full'.
-  // Phone quality steps (STEP_KEY, kept in this browser): 0 = 'mid' with full-size textures, 1 = 'mid' with half-size textures, 2 = 'lite2', 3 = 'lite'.
-  // A phone starts at 0 and moves down a step when a load did not finish (the Claude app showed "Couldn't load" at step 0: its page
-  // viewer ran out of memory) or when it cannot keep up. BOOT_KEY marks a load in progress; it is cleared once the house has been on screen 8 s.
-  const STEP_KEY = 'home3d.viewStep', BOOT_KEY = 'home3d.viewBooting', phone = detectTier() === 'lite';
+  // Phone quality ladder (STEP_KEY, kept in this browser), best first. Each row: graphics setting, sharpness of the still picture (times the
+  // screen's own pixels, never above the screen), full-size textures or not.
+  //   0 full x3 | 1 mid x3 | 2 mid x2.5 | 3 mid x2 half textures | 4 lite2 x2 | 5 lite x1.5
+  // A phone starts at step 1. It moves DOWN a step when a load does not finish (BOOT_KEY marks a load in progress and is cleared once the house
+  // has been on screen 8 s; the Claude app's page viewer ran out of memory on an early version) or when it is too slow even at the lowest moving
+  // sharpness; such a step is remembered as bad (BAD_KEY) and never retried. It moves UP a step on the next visit after running smoothly at
+  // full moving sharpness with effects on (ROOM_KEY). Andry, 2026-12-09: "Up quality until lag is just about to be perceptible".
+  const LADDER = [['full', 3, true], ['mid', 3, true], ['mid', 2.5, true], ['mid', 2, false], ['lite2', 2, false], ['lite', 1.5, false]], LAST = LADDER.length - 1;
+  const STEP_KEY = 'home3d.q2.step', BOOT_KEY = 'home3d.q2.booting', BAD_KEY = 'home3d.q2.bad', ROOM_KEY = 'home3d.q2.room', SCALE_KEY = 'home3d.q2.scale', phone = detectTier() === 'lite';
   const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del: k => { try { localStorage.removeItem(k); } catch { /* blocked */ } } };
-  let step = Math.min(3, Math.max(0, parseInt(ls.get(STEP_KEY) || '0', 10) || 0));
-  // BAD_KEY: the best step that has failed here (crashed while loading, or too slow even at the lowest moving sharpness): never go back to it or above.
-  // ROOM_KEY: last visit ran at full moving sharpness with time to spare, so this visit tries one step up (unless that step is known bad).
-  const BAD_KEY = 'home3d.viewBad', ROOM_KEY = 'home3d.viewRoom', SCALE_KEY = 'home3d.viewScale';
-  let bad = parseInt(ls.get(BAD_KEY) ?? '-1', 10); if (!(bad >= -1)) bad = -1;
-  if (phone && ls.get(BOOT_KEY) === '1' && step < 3) { bad = Math.max(bad, step); ls.set(BAD_KEY, String(bad)); ls.set(STEP_KEY, String(++step)); ls.del(SCALE_KEY); }   // the last load died part-way
+  const num = (k, d) => { const v = parseInt(ls.get(k) ?? '', 10); return Number.isFinite(v) ? v : d; };
+  let step = Math.min(LAST, Math.max(0, num(STEP_KEY, 1))), bad = Math.max(-1, num(BAD_KEY, -1));
+  if (phone && ls.get(BOOT_KEY) === '1' && step < LAST) { bad = Math.max(bad, step); ls.set(BAD_KEY, String(bad)); ls.set(STEP_KEY, String(++step)); ls.del(SCALE_KEY); }   // the last load died part-way
   else if (phone && ls.get(ROOM_KEY) === '1' && step > 0 && step - 1 > bad) { ls.set(STEP_KEY, String(--step)); ls.del(SCALE_KEY); }
   ls.del(ROOM_KEY);
-  if (phone && !ls.set(BOOT_KEY, '1')) step = Math.max(step, 1);                            // nothing can be remembered here: play safe
-  const tier = !phone ? 'full' : step === 3 ? 'lite' : step === 2 ? 'lite2' : 'mid'; document.body.classList.add('tier-' + tier); setDetail(tier === 'full' || (tier === 'mid' && step === 0));
+  if (phone && !ls.set(BOOT_KEY, '1')) step = Math.max(step, 3);                            // nothing can be remembered here: play safe
+  const [tier, stillPR, fullTex] = phone ? LADDER[step] : LADDER[0]; document.body.classList.add('tier-' + tier); setDetail(fullTex);
   const light = tier === 'full' ? 'full' : 'lite';   // what the lamp, plant and hillside code is told
-  const goLite = () => { if (step >= 3 || !ls.set(STEP_KEY, String(step + 1))) return; ls.set(BAD_KEY, String(Math.max(bad, step))); ls.del(BOOT_KEY); ls.del(SCALE_KEY); location.reload(); };
+  const goLite = () => { if (step >= LAST || !ls.set(STEP_KEY, String(step + 1))) return; ls.set(BAD_KEY, String(Math.max(bad, step))); ls.del(BOOT_KEY); ls.del(SCALE_KEY); location.reload(); };
   const vp = createViewport(document.getElementById('view'), tier);
+  if (phone) vp.setPixelRatio(Math.min(window.devicePixelRatio || 1, stillPR));
   setPalette({ stucco: levels.exteriorColor, trim: levels.trimColor, roofing: levels.roof?.color });
   const model = buildHouse(house, levels); buildRoof(model); buildBuiltins(builtins, model, light); buildSite(site, model); buildTrim(model); vp.scene.add(model.group);
   const lighting = createLighting(vp.scene, vp.renderer, model, site, tier); lighting.onChange = () => { vp.invalidateShadows?.(); vp.requestRender(); };
@@ -116,13 +119,14 @@ export async function startViewer() {
   go(0);
   // Tap the room name three times: a line of numbers about this device's picture settings, for fault-finding from a screenshot.
   { const diag = el('div', 'v-diag'); diag.hidden = true; ui.append(diag); let taps = 0, tapT = 0;
-    const fill = () => { const r = vp.renderer, c = r.domElement, gl = r.getContext(), g = vp.gov; diag.textContent = `step ${phone ? step : '-'} · ${tier} · bad ${bad} · screen ${window.devicePixelRatio}x · drawn ${r.getPixelRatio().toFixed(2)}x · ${c.width}×${c.height} px for ${c.clientWidth}×${c.clientHeight} · moving ${g ? g.scale.toFixed(2) + ' @ ' + g.p75.toFixed(0) + ' ms' : '-'} · AO ${vp.gtao ? 'on' : 'off'} · tex ${r.capabilities.maxTextureSize} · ${gl.getParameter(gl.VERSION)}`; };
+    const fill = () => { const r = vp.renderer, c = r.domElement, gl = r.getContext(), g = vp.gov; diag.textContent = `step ${phone ? step : '-'} · ${tier} · bad ${bad} · screen ${window.devicePixelRatio}x · drawn ${r.getPixelRatio().toFixed(2)}x · ${c.width}×${c.height} px for ${c.clientWidth}×${c.clientHeight} · moving ${g ? g.scale.toFixed(2) + (g.steady ? '+fx' : '') + ' @ ' + g.p75.toFixed(0) + ' ms' : '-'} · AO ${vp.gtao ? 'on' : 'off'} · tex ${r.capabilities.maxTextureSize} · ${gl.getParameter(gl.VERSION)}`; };
     top.style.pointerEvents = 'auto'; title.addEventListener('click', () => { const t = Date.now(); taps = t - tapT < 600 ? taps + 1 : 1; tapT = t; if (taps >= 3) { taps = 0; diag.hidden = !diag.hidden; if (!diag.hidden) fill(); } });
     setInterval(() => { if (!diag.hidden) fill(); }, 1000); }
   if (phone) setTimeout(() => ls.del(BOOT_KEY), 8000);
   if (phone) {
     // the moving sharpness tunes itself from measured frame times (governor.js); what it learns is kept for the next visit
-    vp.gov = createGovernor({ start: parseFloat(ls.get(SCALE_KEY)), onScale: k => ls.set(SCALE_KEY, k.toFixed(3)), onRoom: () => ls.set(ROOM_KEY, '1'), onHopeless: goLite });
+    vp.gov = createGovernor({ start: parseFloat(ls.get(SCALE_KEY)), onScale: k => ls.set(SCALE_KEY, k.toFixed(3)), onRoom: () => ls.set(ROOM_KEY, '1'), onHopeless: goLite,
+      onSteady: on => { vp.steady = on; } });   // corner shading and lamp glow stay on while the view moves, when the phone has the speed for it
     vp.renderer.domElement.addEventListener('webglcontextlost', goLite);
   }
   document.getElementById('boot').classList.add('done'); vp.requestRender(10);
