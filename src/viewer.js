@@ -37,20 +37,21 @@ export async function startViewer() {
   // (Full desktop quality on phones was tried first, 2026-12-09: Andry found it "quite laggy".) Computers get 'full'.
   // Phone quality ladder (STEP_KEY, kept in this browser), best first. Each row: graphics setting, sharpness of the still picture (times the
   // screen's own pixels, never above the screen), full-size textures or not.
-  //   0 full x3 | 1 mid x3 | 2 mid x2.5 | 3 mid x2 half textures | 4 lite2 x2 | 5 lite x1.5
-  // A phone starts at step 0, the same picture as a computer (Andry, 2026-12-09: "Keep upgrading"; it started at step 1 before). It moves DOWN a step when a load does not finish (BOOT_KEY marks a load in progress and is cleared once the house
+  //   0 full x2.5 | 1 full x2 | 2 mid x2.5 | 3 mid x2 | 4 mid x2 half textures | 5 lite2 x2 | 6 lite x1.5
+  // (x3 is gone: at three times the pixels an iPhone ran out of memory while loading, 2026-12-09.)
+  // A phone starts at step START, the best one seen to load and run smoothly on an iPhone, and climbs from there (starting at the top crashed while loading). It moves DOWN a step when a load does not finish (BOOT_KEY marks a load in progress and is cleared once the house
   // has been on screen 8 s; the Claude app's page viewer ran out of memory on an early version) or when it is too slow even at the lowest moving
   // sharpness; such a step is remembered as bad (BAD_KEY) and never retried. It moves UP a step on the next visit after running smoothly at
   // full moving sharpness with effects on (ROOM_KEY). Andry, 2026-12-09: "Up quality until lag is just about to be perceptible".
-  const LADDER = [['full', 3, true], ['mid', 3, true], ['mid', 2.5, true], ['mid', 2, false], ['lite2', 2, false], ['lite', 1.5, false]], LAST = LADDER.length - 1;
-  const STEP_KEY = 'home3d.q3.step', BOOT_KEY = 'home3d.q3.booting', BAD_KEY = 'home3d.q3.bad', ROOM_KEY = 'home3d.q3.room', SCALE_KEY = 'home3d.q3.scale', phone = detectTier() === 'lite';
+  const LADDER = [['full', 2.5, true], ['full', 2, true], ['mid', 2.5, true], ['mid', 2, true], ['mid', 2, false], ['lite2', 2, false], ['lite', 1.5, false]], START = 2, LAST = LADDER.length - 1;
+  const STEP_KEY = 'home3d.q4.step', BOOT_KEY = 'home3d.q4.booting', BAD_KEY = 'home3d.q4.bad', ROOM_KEY = 'home3d.q4.room', SCALE_KEY = 'home3d.q4.scale', phone = detectTier() === 'lite';
   const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } }, del: k => { try { localStorage.removeItem(k); } catch { /* blocked */ } } };
   const num = (k, d) => { const v = parseInt(ls.get(k) ?? '', 10); return Number.isFinite(v) ? v : d; };
-  let step = Math.min(LAST, Math.max(0, num(STEP_KEY, 0))), bad = Math.max(-1, num(BAD_KEY, -1));
+  let step = Math.min(LAST, Math.max(0, num(STEP_KEY, START))), bad = Math.max(-1, num(BAD_KEY, -1));
   if (phone && ls.get(BOOT_KEY) === '1' && step < LAST) { bad = Math.max(bad, step); ls.set(BAD_KEY, String(bad)); ls.set(STEP_KEY, String(++step)); ls.del(SCALE_KEY); }   // the last load died part-way
   else if (phone && ls.get(ROOM_KEY) === '1' && step > 0 && step - 1 > bad) { ls.set(STEP_KEY, String(--step)); ls.del(SCALE_KEY); }
   ls.del(ROOM_KEY);
-  if (phone && !ls.set(BOOT_KEY, '1')) step = Math.max(step, 3);                            // nothing can be remembered here: play safe
+  if (phone && !ls.set(BOOT_KEY, '1')) step = Math.max(step, 4);                            // nothing can be remembered here: play safe
   const [tier, stillPR, fullTex] = phone ? LADDER[step] : LADDER[0]; document.body.classList.add('tier-' + tier); setDetail(fullTex);
   const light = tier === 'full' ? 'full' : 'lite';   // what the lamp, plant and hillside code is told
   const goLite = () => { if (step >= LAST || !ls.set(STEP_KEY, String(step + 1))) return; ls.set(BAD_KEY, String(Math.max(bad, step))); ls.del(BOOT_KEY); ls.del(SCALE_KEY); location.reload(); };
