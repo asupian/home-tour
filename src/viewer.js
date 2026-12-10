@@ -88,16 +88,16 @@ export async function startViewer() {
     const look = stop.look || [sp.x, sp.y];
     return { level: floor.level, x: best.x, y: best.y, yaw: Math.atan2(look[0] - best.x, look[1] - best.y) };
   }
-  const stops = []; for (const f of FLOORS) for (const s of f.stops) { const p = plan(f, s); if (p) stops.push({ ...p, name: s.name, floor: f.name }); }
+  const stops = []; for (const f of FLOORS) for (const s of f.stops) { const p = plan(f, s); if (p) stops.push({ ...p, name: s.name, floor: f.name, space: s.space || null }); }
 
   // ---- the page: room name with Back / Next, a row of floors, a row of rooms, a Walk button ----
   const ui = document.getElementById('ui'), bar = el('div', 'v-bar'), top = el('div', 'v-top'), floorsRow = el('div', 'v-floors'), roomsRow = el('div', 'v-rooms');
-  const prev = el('button', 'v-step', '‹'), next = el('button', 'v-step', '›'), title = el('div', 'v-title'), hint = el('div', 'v-hint', 'Drag to look around'), walkBtn = el('button', 'v-walk', 'Hold to walk');
+  const prev = el('button', 'v-step', '‹'), next = el('button', 'v-step', '›'), title = el('div', 'v-title'), hint = el('div', 'v-hint', 'Drag to look around'), walkBtn = el('button', 'v-walk', 'Hold to walk'), modeBtn = el('button', 'v-mode', 'Dollhouse view');
   prev.setAttribute('aria-label', 'Previous room'); next.setAttribute('aria-label', 'Next room');
-  top.append(prev, title, next); bar.append(floorsRow, roomsRow); ui.append(top, hint, walkBtn, bar);
+  top.append(prev, title, next); bar.append(floorsRow, roomsRow); ui.append(top, hint, walkBtn, modeBtn, bar);
   let cur = -1, shownFloor = null;
   // an upright phone sees a narrow slice of the room: open the lens up
-  const wide = () => { const c = vp.persp, f = c.aspect < 0.8 ? 92 : c.aspect < 1.2 ? 80 : 68; if (c.fov !== f) { c.fov = f; c.updateProjectionMatrix(); vp.requestRender(4); } };
+  const wide = () => { if (V.mode !== 'walk') return; const c = vp.persp, f = c.aspect < 0.8 ? 92 : c.aspect < 1.2 ? 80 : 68; if (c.fov !== f) { c.fov = f; c.updateProjectionMatrix(); vp.requestRender(4); } };
   window.addEventListener('resize', () => setTimeout(wide, 50));
   function drawRooms(floor) {
     shownFloor = floor; roomsRow.replaceChildren(); for (const b of floorsRow.children) b.classList.toggle('on', b.textContent === floor);
@@ -105,11 +105,20 @@ export async function startViewer() {
   }
   function go(i) {
     cur = (i + stops.length) % stops.length; const s = stops[cur];
-    V.standAt(s.level, s.x, s.y, s.yaw, -0.1); wide();
+    if (doll) { if (V.mode !== 'level') V.setMode('level', { silent: true }); if (s.space) V.flyToRoom(s.level, s.space); else V.setLevel(s.level); }
+    else { V.standAt(s.level, s.x, s.y, s.yaw, -0.1); wide(); }
     title.replaceChildren(el('small', '', s.floor), el('span', '', s.name)); drawRooms(s.floor);
     roomsRow.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
-  for (const f of FLOORS) { if (!stops.some(s => s.floor === f.name)) continue; const b = el('button', 'v-floor', f.name); b.onclick = () => go(stops.findIndex(s => s.floor === f.name)); floorsRow.append(b); }
+  for (const f of FLOORS) { if (!stops.some(s => s.floor === f.name)) continue; const b = el('button', 'v-floor', f.name); b.onclick = () => { const i = stops.findIndex(s => s.floor === f.name); if (!doll) return go(i); cur = i; V.setLevel(f.level); title.replaceChildren(el('small', '', 'Dollhouse'), el('span', '', f.name)); drawRooms(f.name); roomsRow.querySelector('.on')?.classList.remove('on'); }; floorsRow.append(b); }
+  // Dollhouse view (Andry, 2026-12-09): look down into one whole floor with the ceiling off; drag spins it, pinch zooms, a room button flies to that room.
+  let doll = false;
+  modeBtn.onclick = () => {
+    doll = !doll; document.body.classList.toggle('doll', doll); modeBtn.textContent = doll ? 'Walk inside' : 'Dollhouse view'; hint.textContent = doll ? 'Drag to spin · pinch to zoom' : 'Drag to look around'; hint.classList.remove('gone'); setTimeout(() => hint.classList.add('gone'), 2500);
+    if (!doll) return go(cur);
+    const st = stops[cur]; V.setMode('level', { silent: true }); { const c = vp.persp; c.fov = c.aspect < 0.8 ? 72 : 50; c.updateProjectionMatrix(); }   // an upright phone needs a wider lens to fit a floor
+    V.setLevel(st.level); V.frameLevel(0.6); title.replaceChildren(el('small', '', 'Dollhouse'), el('span', '', st.floor)); roomsRow.querySelector('.on')?.classList.remove('on');
+  };
   prev.onclick = () => go(cur - 1); next.onclick = () => go(cur + 1);
   const walkOn = on => e => { e.preventDefault(); V.walk.stick[1] = on ? -1 : 0; walkBtn.classList.toggle('on', on); vp.requestRender(); };
   walkBtn.addEventListener('pointerdown', walkOn(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) walkBtn.addEventListener(t, walkOn(false));
