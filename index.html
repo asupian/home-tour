@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<base href="b/mxh7t5hp/">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
 <title>1046 Amito Berkeley CA 94705</title>
@@ -35,10 +34,17 @@ body.doll .v-walk{display:none}
 .v-diag{position:absolute;left:12px;right:12px;top:84px;z-index:21;background:rgba(29,28,26,.82);color:#fff;font:12px/1.4 ui-monospace,Menlo,monospace;padding:8px 10px;border-radius:10px;pointer-events:none}
 @media (min-width:800px){.v-floors,.v-rooms{justify-content:center}}
 </style>
-<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/","three/examples/jsm/":"./vendor/three/examples/jsm/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"./b/mxh8617t/vendor/three/build/three.module.js","three/addons/":"./b/mxh8617t/vendor/three/examples/jsm/","three/examples/jsm/":"./b/mxh8617t/vendor/three/examples/jsm/","three-mesh-bvh":"./b/mxh8617t/vendor/three-mesh-bvh/index.module.js"}}</script>
 </head>
 <body>
 <div id="app"><canvas id="view"></canvas><div id="ui"></div><div id="boot"><div class="boot-mark">1046 Amito Berkeley CA 94705</div><div class="boot-sub">Loading the house… this takes a few seconds</div></div></div>
-<script type="module" src="src/viewer.js"></script>
+<script>
+// A script or file that fails to load must say so on the loading screen, not hang there.
+(function () { var said = false, say = function (m) { if (said) return; var b = document.getElementById('boot'); if (!b || b.classList.contains('done')) return; said = true; b.querySelector('.boot-sub').textContent = 'Could not load (' + m + '). Please reload the page.'; };
+  window.addEventListener('error', function (e) { var t = e.target; say(t && t.tagName ? 'a file is missing' : (e.message || 'error')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { say((e.reason && e.reason.message) || 'error'); });
+  setTimeout(function () { say('it is taking too long'); }, 45000); })();
+</script>
+<script type="module" src="b/mxh8617t/src/viewer.js"></script>
 </body>
 </html>
