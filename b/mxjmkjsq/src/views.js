@@ -1,5 +1,6 @@
 // View modes (single level, plan, walk-through), level isolation, wall cut, camera moves, saved views.
 import * as THREE from 'three';
+import { slideStep } from './slide.js';
 import { createWalkNav } from './walknav.js';
 import { bbox, pointInPolygon } from './geom.js';
 import { formatLength } from './units.js';
@@ -117,6 +118,17 @@ export function createViews(ctx) {
   const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
   window.addEventListener('keydown', e => { if (v.mode !== 'walk' || typing(e)) return; const k = e.key.toLowerCase(); if (k === 'escape') { setMode('level'); return; } if (k === 'pageup' || k === 'e') { stepLevel(1); return; } if (k === 'pagedown' || k === 'q') { stepLevel(-1); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { walk.keys.add(k); e.preventDefault(); } });
   window.addEventListener('keyup', e => walk.keys.delete(e.key.toLowerCase())); window.addEventListener('blur', () => walk.keys.clear());
+  // W/A/S/D slide the overview across the ground (not in Walk, which has its own; not while typing or with ⌘/Ctrl/⌥). slide.js
+  const slideKeys = new Set(), SLIDE = new Set(['w', 'a', 's', 'd']), _dir = new THREE.Vector3(), _up = new THREE.Vector3();
+  window.addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k === 'shift') { slideKeys.add(k); return; } if (!SLIDE.has(k) || v.mode === 'walk' || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); slideKeys.add(k); vp.requestRender(); });
+  window.addEventListener('keyup', e => slideKeys.delete(e.key.toLowerCase())); window.addEventListener('blur', () => slideKeys.clear());
+  vp.onFrame.push(dt => {
+    if (v.mode === 'walk' || anim || !vp.controls.enabled || ![...slideKeys].some(k => SLIDE.has(k))) return;
+    const cam = vp.camera, c = vp.controls; cam.getWorldDirection(_dir); _up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    const dist = cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom : cam.position.distanceTo(c.target);
+    const [dx, dz] = slideStep({ dir: _dir.toArray(), up: _up.toArray(), keys: slideKeys, dt, dist }); if (!dx && !dz) return;
+    c.target.x += dx; c.target.z += dz; cam.position.x += dx; cam.position.z += dz; c.update(); vp.requestRender();
+  });
   function stepLevel(d) { const i = byHeight.indexOf(v.level) - d; if (i < 0 || i >= byHeight.length) return; const x = walk.x, y = walk.y; setLevel(byHeight[i], { frame: false }); placeWalker(x, y); }
   /** On-screen joystick input for touch: dx, dy in −1..1. */
   walk.stick = [0, 0];
@@ -139,7 +151,12 @@ export function createViews(ctx) {
   window.addEventListener('keydown', e => { if (e.code !== 'Space' || typing(e) || v.mode === 'walk') return; e.preventDefault(); if (!spaceHeld) { spaceHeld = true; applyDrag(); } });
   window.addEventListener('keyup', e => { if (e.code === 'Space' && spaceHeld) { spaceHeld = false; applyDrag(); } });
   window.addEventListener('blur', () => { if (spaceHeld) { spaceHeld = false; applyDrag(); } });
-  // (Shift no longer shows the hand: Shift-drag on empty floor draws the selection box; Andry 2026-12-11. Pan: Space-drag, right-drag, the hand button.)
+  // Shift + drag pans, over pieces too (interact.js; ⌥-drag draws the selection box, Andry 2026-12-11): show the hand while Shift is down, the closed hand while dragging
+  const shiftPan = on => dom.classList.toggle('pan-key', !!on && v.mode !== 'walk');
+  window.addEventListener('keydown', e => { if (e.key === 'Shift' && !typing(e)) shiftPan(true); });
+  window.addEventListener('keyup', e => { if (e.key === 'Shift') shiftPan(false); });
+  window.addEventListener('pointermove', e => { if (dom.classList.contains('pan-key') !== (e.shiftKey && v.mode !== 'walk') && !e.buttons) shiftPan(e.shiftKey); });   // Shift pressed or let go while another window had the keys
+  window.addEventListener('blur', () => shiftPan(false));
   // ---- modes ---------------------------------------------------------------------------------------------------
   const orbitState = { pos: null, target: null };
   function setMode(mode, { silent } = {}) {

@@ -114,7 +114,7 @@ export async function startViewer() {
   // Dollhouse view (Andry, 2026-12-09): look down into one whole floor with the ceiling off; drag spins it, pinch zooms, a room button flies to that room.
   let doll = false;
   modeBtn.onclick = () => {
-    doll = !doll; document.body.classList.toggle('doll', doll); modeBtn.textContent = doll ? 'Walk inside' : 'Dollhouse view'; hint.textContent = doll ? 'Drag to spin · pinch to zoom' : 'Drag to look around'; hint.classList.remove('gone'); setTimeout(() => hint.classList.add('gone'), 2500);
+    doll = !doll; document.body.classList.toggle('doll', doll); modeBtn.textContent = doll ? 'Walk inside' : 'Dollhouse view'; hint.textContent = doll ? (matchMedia('(pointer: fine)').matches ? 'Drag to spin · scroll to zoom · W A S D to move' : 'Drag to spin · pinch to zoom') : 'Drag to look around'; hint.classList.remove('gone'); setTimeout(() => hint.classList.add('gone'), 2500);
     if (!doll) return go(cur);
     const st = stops[cur]; V.setMode('level', { silent: true }); { const c = vp.persp; c.fov = c.aspect < 0.8 ? 72 : 50; c.updateProjectionMatrix(); }   // an upright phone needs a wider lens to fit a floor
     V.setLevel(st.level); V.frameLevel(0.6); title.replaceChildren(el('small', '', 'Dollhouse'), el('span', '', st.floor)); roomsRow.querySelector('.on')?.classList.remove('on');
